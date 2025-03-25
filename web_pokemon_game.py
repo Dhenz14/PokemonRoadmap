@@ -22,6 +22,17 @@ app.secret_key = os.urandom(24)
 # Database configuration
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///pokemon_game.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_recycle': 280,
+    'pool_timeout': 20,
+    'pool_pre_ping': True,
+    'pool_size': 5,
+    'max_overflow': 10,
+    'connect_args': {
+        'connect_timeout': 10,
+        'application_name': 'pokemon_game_app'
+    }
+}
 
 # Initialize database
 db.init_app(app)
@@ -580,126 +591,177 @@ def api_db_swap():
 @app.route('/api/battle-state')
 def api_battle_state():
     """Get the current battle state"""
-    player = get_or_create_player()
-    initialize_player_pokemon(player.id)
-    game = get_or_create_game(player.id)
-    
-    player_pokemon = get_player_pokemon(player.id)
-    opponent_pokemon = get_opponent_pokemon(game.id)
-    
-    # Get moves for the active Pokémon
-    active_pokemon = player_pokemon['active']
-    if active_pokemon:
-        pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
-        moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
-        moves_data = [move.to_dict() for move in moves]
-    else:
+    try:
+        player = get_or_create_player()
+        # Ensure we have a valid session
+        if not player:
+            # Create a new player if there's an issue
+            session.pop('player_id', None)
+            player = get_or_create_player()
+        
+        initialize_player_pokemon(player.id)
+        game = get_or_create_game(player.id)
+        
+        player_pokemon = get_player_pokemon(player.id)
+        opponent_pokemon = get_opponent_pokemon(game.id)
+        
+        # Get moves for the active Pokémon
+        active_pokemon = player_pokemon['active']
         moves_data = []
-    
-    return jsonify({
-        'game': game.to_dict(),
-        'player': {
-            'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
-            'bench': [p.to_dict() for p in player_pokemon['bench']],
-            'moves': moves_data
-        },
-        'opponent': {
-            'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
-            'bench': [p.to_dict() for p in opponent_pokemon['bench']]
-        }
-    })
+        
+        if active_pokemon:
+            try:
+                pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
+                if pokemon:
+                    moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
+                    moves_data = [move.to_dict() for move in moves]
+            except Exception as e:
+                logger.error(f"Error retrieving moves: {e}")
+        
+        db.session.commit()  # Ensure all queries are committed
+        
+        return jsonify({
+            'game': game.to_dict(),
+            'player': {
+                'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
+                'bench': [p.to_dict() for p in player_pokemon['bench']],
+                'moves': moves_data
+            },
+            'opponent': {
+                'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
+                'bench': [p.to_dict() for p in opponent_pokemon['bench']]
+            }
+        })
+    except Exception as e:
+        logger.error(f"Error getting battle state: {e}")
+        # Return a simplified response in case of error
+        return jsonify({
+            'game': {'status': 'error', 'current_turn': 'player', 'battle_log': []},
+            'player': {'active': None, 'bench': [], 'moves': []},
+            'opponent': {'active': None, 'bench': []}
+        })
 
 @app.route('/api/attack', methods=['POST'])
 def api_attack():
     """Perform an attack in battle"""
-    data = request.get_json()
-    move_id = int(data.get('move_id', 0))
-    
-    player = get_or_create_player()
-    game = get_or_create_game(player.id)
-    
-    # Get active Pokémon
-    player_pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
-    opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
-    
-    if not player_pokemon or not opponent_pokemon:
-        return jsonify({'success': False, 'message': 'Active Pokémon not found'})
-    
-    # Perform the attack
-    result = BattleSystem.perform_attack(game.id, player_pokemon.id, opponent_pokemon.id, move_id)
-    
-    if result.get('success') and game.current_turn == 'opponent':
-        # AI's turn
-        ai_result = BattleSystem.ai_choose_move(game.id)
-        result['ai_attack'] = ai_result
-    
-    return jsonify(result)
+    try:
+        data = request.get_json()
+        move_id = int(data.get('move_id', 0))
+        
+        player = get_or_create_player()
+        game = get_or_create_game(player.id)
+        
+        # Get active Pokémon
+        player_pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+        opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
+        
+        if not player_pokemon or not opponent_pokemon:
+            return jsonify({'success': False, 'message': 'Active Pokémon not found'})
+        
+        # Perform the attack
+        result = BattleSystem.perform_attack(game.id, player_pokemon.id, opponent_pokemon.id, move_id)
+        
+        # Initialize ai_result to None
+        ai_result = None
+        
+        if result.get('success') and game.status == 'active':
+            # Always have AI attack after player attacks unless the game is over
+            ai_result = BattleSystem.ai_choose_move(game.id)
+            if ai_result and ai_result.get('success'):
+                result['ai_attack'] = ai_result
+                # Update game state with latest after AI attack
+                game = Game.query.get(game.id)
+                result['game'] = game.to_dict()
+        
+        # Ensure transaction is committed
+        db.session.commit()
+        
+        return jsonify(result)
+    except Exception as e:
+        logger.error(f"Error performing attack: {e}")
+        db.session.rollback()  # Roll back any database changes on error
+        return jsonify({
+            'success': False, 
+            'message': 'An error occurred during the attack. Please try again.'
+        })
 
 @app.route('/api/switch-battle-pokemon', methods=['POST'])
 def api_switch_battle_pokemon():
     """Switch the active Pokémon in battle"""
-    data = request.get_json()
-    bench_index = int(data.get('bench_index', 0))
-    
-    player = get_or_create_player()
-    game = get_or_create_game(player.id)
-    
-    # Get the active and bench Pokémon
-    active = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
-    bench = PlayerPokemon.query.filter_by(player_id=player.id, position='bench', position_index=bench_index).first()
-    
-    if not active or not bench:
-        return jsonify({'success': False, 'message': 'Pokémon not found'})
-    
-    # Swap positions
-    active.position = 'bench'
-    active.position_index = bench_index
-    bench.position = 'active'
-    bench.position_index = 0
-    
-    # Log the switch
-    game.add_to_battle_log(f"Player switched {active.pokemon_data.name} with {bench.pokemon_data.name}!")
-    
-    # Initialize ai_result to None
-    ai_result = None
-    
-    # Switch turn if it's part of a battle
-    if game.status == 'active':
-        game.current_turn = 'opponent'
+    try:
+        data = request.get_json()
+        bench_index = int(data.get('bench_index', 0))
         
-        # AI's turn
-        ai_result = BattleSystem.ai_choose_move(game.id)
-    
-    # Commit changes
-    db.session.commit()
-    
-    # Get updated battle state
-    player_pokemon = get_player_pokemon(player.id)
-    opponent_pokemon = get_opponent_pokemon(game.id)
-    
-    # Get moves for the new active Pokémon
-    active_pokemon = player_pokemon['active']
-    if active_pokemon:
-        pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
-        moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
-        moves_data = [move.to_dict() for move in moves]
-    else:
+        player = get_or_create_player()
+        game = get_or_create_game(player.id)
+        
+        # Get the active and bench Pokémon
+        active = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+        bench = PlayerPokemon.query.filter_by(player_id=player.id, position='bench', position_index=bench_index).first()
+        
+        if not active or not bench:
+            return jsonify({'success': False, 'message': 'Pokémon not found'})
+        
+        # Swap positions
+        active.position = 'bench'
+        active.position_index = bench_index
+        bench.position = 'active'
+        bench.position_index = 0
+        
+        # Log the switch
+        game.add_to_battle_log(f"Player switched {active.pokemon_data.name} with {bench.pokemon_data.name}!")
+        
+        # Initialize ai_result to None
+        ai_result = None
+        
+        # Always have AI attack after player switches unless the game is over
+        if game.status == 'active':
+            # AI's turn
+            ai_result = BattleSystem.ai_choose_move(game.id)
+            # Update game with latest state after AI attack
+            game = Game.query.get(game.id)
+        
+        # Commit changes
+        db.session.commit()
+        
+        # Get updated battle state
+        player_pokemon = get_player_pokemon(player.id)
+        opponent_pokemon = get_opponent_pokemon(game.id)
+        
+        # Get moves for the new active Pokémon
+        active_pokemon = player_pokemon['active']
         moves_data = []
-    
-    return jsonify({
-        'success': True,
-        'game': game.to_dict(),
-        'player': {
-            'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
-            'bench': [p.to_dict() for p in player_pokemon['bench']],
-            'moves': moves_data
-        },
-        'opponent': {
-            'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
-            'bench': [p.to_dict() for p in opponent_pokemon['bench']]
-        },
-        'ai_attack': ai_result if game.status == 'active' and game.current_turn == 'player' else None
-    })
+        
+        if active_pokemon:
+            try:
+                pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
+                if pokemon:
+                    moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
+                    moves_data = [move.to_dict() for move in moves]
+            except Exception as e:
+                logger.error(f"Error retrieving moves during switch: {e}")
+        
+        return jsonify({
+            'success': True,
+            'game': game.to_dict(),
+            'player': {
+                'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
+                'bench': [p.to_dict() for p in player_pokemon['bench']],
+                'moves': moves_data
+            },
+            'opponent': {
+                'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
+                'bench': [p.to_dict() for p in opponent_pokemon['bench']]
+            },
+            'ai_attack': ai_result if game.status == 'active' and game.current_turn == 'player' else None
+        })
+    except Exception as e:
+        logger.error(f"Error switching Pokémon: {e}")
+        db.session.rollback()  # Roll back any database changes on error
+        return jsonify({
+            'success': False, 
+            'message': 'An error occurred while switching Pokémon. Please try again.'
+        })
 
 @app.route('/api/reset-battle', methods=['POST'])
 def api_reset_battle():

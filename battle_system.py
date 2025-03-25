@@ -210,8 +210,12 @@ class BattleSystem:
         """AI opponent chooses a move"""
         game = Game.query.get(game_id)
         
-        if not game or game.status != 'active' or game.current_turn != 'opponent':
+        if not game or game.status != 'active':
             return None
+        
+        # Force the turn to be the opponent's turn for this attack
+        game.current_turn = 'opponent'
+        db.session.commit()
         
         # Get opponent's active Pokémon
         opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
@@ -237,7 +241,16 @@ class BattleSystem:
         chosen_move = random.choice(moves)
         
         # Perform the attack
-        return BattleSystem.perform_attack(game.id, opponent_pokemon.id, player_pokemon.id, chosen_move.id)
+        result = BattleSystem.perform_attack(game.id, opponent_pokemon.id, player_pokemon.id, chosen_move.id)
+        
+        # Ensure the turn is set back to player after the AI attack
+        if result and result.get('success'):
+            game = Game.query.get(game_id)
+            if game and game.status == 'active':
+                game.current_turn = 'player'
+                db.session.commit()
+        
+        return result
     
     @staticmethod
     def initialize_battle_moves():
