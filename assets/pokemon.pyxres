@@ -1,0 +1,12 @@
+This is a Pyxel resource file that would contain the sprites for the Pokémon.
+Since we can't generate binary files, you would need to create this file manually.
+
+Instructions to create this file:
+1. Install Pyxel
+2. Run the Pyxel Resource Editor: `pyxel edit assets/pokemon.pyxres`
+3. In the resource editor:
+   - Create 16x16 or 32x32 pixel sprites for each Pokémon
+   - Save them in the Image Bank 0
+   - Position them according to the coordinates in the pokedata.py file
+   - Create a simple cursor sprite at position (0, 16)
+4. Save the file
