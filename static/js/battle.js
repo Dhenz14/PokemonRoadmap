@@ -308,39 +308,37 @@ async function handleMoveClick(moveId) {
             
             // Check for AI counter-attack
             if (data.ai_attack && data.ai_attack.success) {
-                // Wait a bit before showing AI attack
-                setTimeout(() => {
-                    // Update battle log for AI attack
-                    updateBattleLog(data.ai_attack.game.battle_log);
+                // Immediately process AI attack (faster response)
+                // Update battle log for AI attack
+                updateBattleLog(data.ai_attack.game.battle_log);
+                
+                // If the AI attack hit
+                if (data.ai_attack.hit) {
+                    // Calculate damage percentage for animation
+                    const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
+                    const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
                     
-                    // If the AI attack hit
-                    if (data.ai_attack.hit) {
-                        // Calculate damage percentage for animation
-                        const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
-                        const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
-                        
-                        // Animate HP bar
-                        animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
-                        
-                        // Update player's HP
-                        battleState.player.active.current_hp = data.ai_attack.new_hp;
-                        
-                        // Show AI attack message
-                        setStatusMessage(data.ai_attack.message, false);
-                        
-                        // If player's Pokémon fainted
-                        if (data.ai_attack.fainted) {
-                            setTimeout(() => {
-                                setStatusMessage(`Your ${battleState.player.active.name} fainted!`, false);
-                            }, 1500);
-                        }
-                    } else {
-                        setStatusMessage('Opponent\'s attack missed!', false);
+                    // Animate HP bar
+                    animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
+                    
+                    // Update player's HP
+                    battleState.player.active.current_hp = data.ai_attack.new_hp;
+                    
+                    // Show AI attack message
+                    setStatusMessage(data.ai_attack.message, false);
+                    
+                    // If player's Pokémon fainted
+                    if (data.ai_attack.fainted) {
+                        setTimeout(() => {
+                            setStatusMessage(`Your ${battleState.player.active.name} fainted!`, false);
+                        }, 500);
                     }
-                    
-                    // Fetch updated battle state after all animations
-                    setTimeout(fetchBattleState, 2000);
-                }, 2000);
+                } else {
+                    setStatusMessage('Opponent\'s attack missed!', false);
+                }
+                
+                // Fetch updated battle state after animations (reduced delay)
+                setTimeout(fetchBattleState, 800);
             } else {
                 // Fetch updated battle state
                 setTimeout(fetchBattleState, 2000);
@@ -515,38 +513,35 @@ async function handleSwitchPokemon(benchIndex) {
             // Update battle UI
             updateBattleUI();
             
-            // If the AI attacked after switching
+            // If the AI attacked after switching - immediate processing
             if (data.ai_attack && data.ai_attack.success) {
-                // Wait a bit before showing AI attack
-                setTimeout(() => {
-                    // If the AI attack hit
-                    if (data.ai_attack.hit) {
-                        // Calculate damage percentage for animation
-                        const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
-                        const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
-                        
-                        // Animate HP bar
-                        animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
-                        
-                        // Update player's HP
-                        battleState.player.active.current_hp = data.ai_attack.new_hp;
-                        
-                        // Show AI attack message
-                        setStatusMessage(data.ai_attack.message, false);
-                        
-                        // If player's Pokémon fainted
-                        if (data.ai_attack.fainted) {
-                            setTimeout(() => {
-                                setStatusMessage(`Your ${battleState.player.active.name} fainted!`, false);
-                            }, 1500);
-                        }
-                    } else {
-                        setStatusMessage('Opponent\'s attack missed!', false);
-                    }
+                // If the AI attack hit
+                if (data.ai_attack.hit) {
+                    // Calculate damage percentage for animation
+                    const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
+                    const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
                     
-                    // Fetch updated battle state after all animations
-                    setTimeout(fetchBattleState, 2000);
-                }, 1500);
+                    // Animate HP bar
+                    animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
+                    
+                    // Update player's HP
+                    battleState.player.active.current_hp = data.ai_attack.new_hp;
+                    
+                    // Show AI attack message
+                    setStatusMessage(data.ai_attack.message, false);
+                    
+                    // If player's Pokémon fainted
+                    if (data.ai_attack.fainted) {
+                        setTimeout(() => {
+                            setStatusMessage(`Your ${battleState.player.active.name} fainted!`, false);
+                        }, 500);
+                    }
+                } else {
+                    setStatusMessage('Opponent\'s attack missed!', false);
+                }
+                
+                // Fetch updated battle state after animations (reduced delay)
+                setTimeout(fetchBattleState, 800);
             }
         } else {
             setStatusMessage(data.message || 'Switch failed. Try again.', true);
