@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
+    "flask>=3.1.0",
     "pygame>=2.6.1",
     "pyxel[web]==2.0.3",
 ]

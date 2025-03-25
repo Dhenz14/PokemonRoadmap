@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokémon Game</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">Pokémon Game</h1>
+        
+        <!-- Active Pokémon -->
+        <div class="section">
+            <h2 class="section-title active-title">Active Pokémon</h2>
+            <div class="pokemon-container active-container" id="active-container">
+                <!-- Active Pokémon will be added here dynamically -->
+            </div>
+        </div>
+        
+        <!-- Bench Pokémon -->
+        <div class="section">
+            <h2 class="section-title bench-title">Bench Pokémon</h2>
+            <div class="pokemon-container bench-container" id="bench-container">
+                <!-- Bench Pokémon will be added here dynamically -->
+            </div>
+        </div>
+        
+        <!-- Reserve Pokémon -->
+        <div class="section">
+            <h2 class="section-title reserve-title">Reserve Pokémon</h2>
+            <div class="pokemon-container reserve-container" id="reserve-container">
+                <!-- Reserve Pokémon will be added here dynamically -->
+            </div>
+        </div>
+        
+        <!-- Game Status -->
+        <div class="status-bar" id="status-bar">
+            <p id="status-message">Select a Pokémon to begin!</p>
+        </div>
+        
+        <!-- Instructions -->
+        <div class="instructions">
+            <h3>Instructions</h3>
+            <ol>
+                <li>Click on a Pokémon to select it.</li>
+                <li>Click on another Pokémon to swap positions.</li>
+                <li>Active Pokémon can swap with Bench Pokémon.</li>
+                <li>Bench Pokémon can swap with Active or other Bench Pokémon.</li>
+                <li>Reserve Pokémon can swap with or be added to the Bench.</li>
+            </ol>
+            <button id="reset-button" class="reset-button">Reset Game</button>
+        </div>
+    </div>
+
+    <!-- Templates for creating Pokémon cards -->
+    <template id="pokemon-card-template">
+        <div class="pokemon-card" data-position="" data-index="">
+            <div class="pokemon-card-inner">
+                <div class="pokemon-id">#000</div>
+                <div class="pokemon-image">
+                    <img src="" alt="">
+                </div>
+                <div class="pokemon-name">Pokemon</div>
+                <div class="pokemon-types">
+                    <span class="type type-normal">Normal</span>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
