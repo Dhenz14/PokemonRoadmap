@@ -23,6 +23,10 @@ args = "pokemon_game"
 task = "workflow.run"
 args = "test_pyxel"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "text_pokemon_game"
+
 [[workflows.workflow]]
 name = "PokemonGame"
 author = "agent"
@@ -65,6 +69,20 @@ task = "packager.installForAll"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "python test_pyxel.py"
+
+[[workflows.workflow]]
+name = "text_pokemon_game"
+author = "agent"
+
+[workflows.workflow.metadata]
+agentRequireRestartOnSave = false
+
+[[workflows.workflow.tasks]]
+task = "packager.installForAll"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python text_pokemon_game.py"
 
 [deployment]
 run = ["sh", "-c", "pip install pyxel && python main.py"]

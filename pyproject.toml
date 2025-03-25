@@ -4,5 +4,5 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
-    "pyxel>=2.3.17",
+    "pyxel[web]==2.0.3",
 ]
