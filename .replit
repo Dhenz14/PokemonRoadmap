@@ -27,6 +27,18 @@ args = "test_pyxel"
 task = "workflow.run"
 args = "text_pokemon_game"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "pygame_pokemon_game"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "tkinter_pokemon_game"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "ascii_pokemon_game"
+
 [[workflows.workflow]]
 name = "PokemonGame"
 author = "agent"
@@ -83,6 +95,48 @@ task = "packager.installForAll"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "python text_pokemon_game.py"
+
+[[workflows.workflow]]
+name = "pygame_pokemon_game"
+author = "agent"
+
+[workflows.workflow.metadata]
+agentRequireRestartOnSave = false
+
+[[workflows.workflow.tasks]]
+task = "packager.installForAll"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python pygame_main.py"
+
+[[workflows.workflow]]
+name = "tkinter_pokemon_game"
+author = "agent"
+
+[workflows.workflow.metadata]
+agentRequireRestartOnSave = false
+
+[[workflows.workflow.tasks]]
+task = "packager.installForAll"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python tkinter_pokemon_game.py"
+
+[[workflows.workflow]]
+name = "ascii_pokemon_game"
+author = "agent"
+
+[workflows.workflow.metadata]
+agentRequireRestartOnSave = false
+
+[[workflows.workflow.tasks]]
+task = "packager.installForAll"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python ascii_pokemon_game.py"
 
 [deployment]
 run = ["sh", "-c", "pip install pyxel && python main.py"]

@@ -1,5 +1,10 @@
 {pkgs}: {
   deps = [
+    pkgs.portmidi
+    pkgs.pkg-config
+    pkgs.libpng
+    pkgs.libjpeg
+    pkgs.freetype
     pkgs.fontconfig
     pkgs.xorg.xorgserver
     pkgs.alsa-lib
