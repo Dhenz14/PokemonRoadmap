@@ -30,6 +30,8 @@
     --card-border: #CCCCCC;
     --card-selected: #FFC107;
     --card-hover: #E0E0E0;
+    --battle-button-bg: #F44336;
+    --battle-button-hover: #D32F2F;
 }
 
 * {
@@ -258,6 +260,31 @@ body {
 
 .reset-button:hover {
     background-color: #c82333;
+}
+
+.game-mode-selection {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.battle-button {
+    display: inline-block;
+    padding: 12px 24px;
+    background-color: var(--battle-button-bg);
+    color: white;
+    font-size: 1.2rem;
+    font-weight: bold;
+    text-decoration: none;
+    border-radius: 8px;
+    transition: background-color 0.3s, transform 0.2s;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    border: none;
+}
+
+.battle-button:hover {
+    background-color: var(--battle-button-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
 }
 
 @media (max-width: 768px) {

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokémon Battle</title>
+    <link rel="stylesheet" href="/static/css/battle-style.css">
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">Pokémon Battle</h1>
+        
+        <div class="battle-arena">
+            <!-- Opponent Section -->
+            <div class="opponent-section">
+                <h2 class="section-title opponent-title">Opponent</h2>
+                <div class="opponent-active-container" id="opponent-active-container">
+                    <!-- Opponent active Pokémon will be added here dynamically -->
+                </div>
+                <div class="opponent-bench-container" id="opponent-bench-container">
+                    <!-- Opponent bench Pokémon will be added here dynamically -->
+                </div>
+            </div>
+            
+            <!-- Battle Log -->
+            <div class="battle-log-container">
+                <h3>Battle Log</h3>
+                <div class="battle-log" id="battle-log">
+                    <!-- Battle events will be displayed here -->
+                </div>
+            </div>
+            
+            <!-- Player Section -->
+            <div class="player-section">
+                <h2 class="section-title player-title">Your Pokémon</h2>
+                <div class="player-active-container" id="player-active-container">
+                    <!-- Player's active Pokémon will be added here dynamically -->
+                </div>
+                <div class="player-bench-container" id="player-bench-container">
+                    <!-- Player's bench Pokémon will be added here dynamically -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Move Selection -->
+        <div class="move-selection" id="move-selection">
+            <h3>Choose a Move</h3>
+            <div class="moves-container" id="moves-container">
+                <!-- Moves will be added here dynamically -->
+            </div>
+        </div>
+        
+        <!-- Game Controls -->
+        <div class="game-controls">
+            <button id="switch-pokemon-button" class="control-button">Switch Pokémon</button>
+            <button id="reset-battle-button" class="control-button">Reset Battle</button>
+            <button id="return-button" class="control-button" onclick="window.location.href='/'">Return to Team Management</button>
+        </div>
+        
+        <!-- Battle Status -->
+        <div class="battle-status" id="battle-status">
+            <p id="status-message">Battle is about to begin! Select a move to attack.</p>
+        </div>
+    </div>
+
+    <!-- Templates for creating Pokémon battle cards -->
+    <template id="pokemon-battle-card-template">
+        <div class="pokemon-battle-card" data-id="">
+            <div class="pokemon-battle-card-inner">
+                <div class="pokemon-id">#000</div>
+                <div class="pokemon-image">
+                    <img src="" alt="">
+                </div>
+                <div class="pokemon-name">Pokemon</div>
+                <div class="pokemon-types">
+                    <span class="type type-normal">Normal</span>
+                </div>
+                <div class="pokemon-hp-container">
+                    <div class="pokemon-hp-text">HP: <span class="current-hp">100</span>/<span class="max-hp">100</span></div>
+                    <div class="pokemon-hp-bar">
+                        <div class="pokemon-hp-fill"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+    
+    <!-- Template for move buttons -->
+    <template id="move-button-template">
+        <button class="move-button" data-id="">
+            <span class="move-name">Move Name</span>
+            <span class="move-type type-normal">Normal</span>
+            <span class="move-power">Power: 40</span>
+        </button>
+    </template>
+    
+    <!-- Template for switch Pokémon modal -->
+    <div class="modal" id="switch-modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-modal">&times;</span>
+            <h3>Switch to which Pokémon?</h3>
+            <div class="switch-pokemon-container" id="switch-pokemon-container">
+                <!-- Bench Pokémon for switching will be added here dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/battle.js"></script>
+</body>
+</html>

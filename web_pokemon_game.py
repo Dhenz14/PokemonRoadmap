@@ -1,17 +1,34 @@
 """
-Pokémon Game - Web Version
-This app creates a web-based Pokémon game with active, bench, and reserve sections.
+Pokémon Game - Web Version with Battle System
+This app creates a web-based Pokémon game with active, bench, reserve sections,
+and a battle system against an AI opponent.
 It uses the PokeAPI for authentic Pokémon sprites.
 """
 
-from flask import Flask, render_template, request, jsonify, session
+from flask import Flask, render_template, request, jsonify, session, url_for, redirect
 import random
 import os
 import json
 from assets.pokedata import POKEMON_DATA
+from models import db, PokemonModel, PlayerPokemon, OpponentPokemon, Game, Move, Player, pokemon_moves
+from battle_system import BattleSystem
+import datetime
+import logging
 
+# Initialize app
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
+
+# Database configuration
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///pokemon_game.db')
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+# Initialize database
+db.init_app(app)
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # Ensure the templates and static directories exist
 os.makedirs('templates', exist_ok=True)
@@ -19,8 +36,47 @@ os.makedirs('static', exist_ok=True)
 os.makedirs('static/css', exist_ok=True)
 os.makedirs('static/js', exist_ok=True)
 
+# Initialize function to run before the first request
+# Use with_app_context for newer Flask versions
+def create_tables_and_initialize():
+    """Create database tables and initialize game data"""
+    db.create_all()
+    
+    # Initialize Pokémon database if empty
+    if PokemonModel.query.count() == 0:
+        logger.info("Initializing Pokémon database...")
+        for poke_data in POKEMON_DATA:
+            pokemon = PokemonModel(
+                pokedex_id=poke_data["id"],
+                name=poke_data["name"],
+                type1=poke_data["type1"],
+                type2=poke_data.get("type2")
+            )
+            db.session.add(pokemon)
+        db.session.commit()
+        logger.info(f"Added {len(POKEMON_DATA)} Pokémon to the database")
+    
+    # Initialize moves
+    BattleSystem.initialize_battle_moves()
+    
+    # Assign moves to Pokémon
+    BattleSystem.assign_moves_to_pokemon()
+    
+    logger.info("Database initialization complete")
+
+# Register a function to run before the first request
+@app.route('/init-db')
+def init_db_route():
+    create_tables_and_initialize()
+    return "Database initialized successfully!"
+
+# Initialize database tables on app startup
+with app.app_context():
+    create_tables_and_initialize()
+
+# Legacy Pokemon class for backward compatibility
 class Pokemon:
-    """Represents a single Pokémon with its properties"""
+    """Represents a single Pokémon with its properties (legacy version)"""
     
     def __init__(self, id, name, type1, type2=None):
         self.id = id                  # Pokémon National Dex number
@@ -51,8 +107,9 @@ class Pokemon:
         pokemon.selected = data.get('selected', False)
         return pokemon
 
+# Legacy GameState class for backward compatibility
 class GameState:
-    """Manages the state of the Pokémon game"""
+    """Manages the state of the Pokémon game (legacy version)"""
     
     def __init__(self):
         # Initialize Pokémon collections
@@ -233,20 +290,119 @@ def save_game_state(game_state):
     """Save the game state to the session"""
     session['game_state'] = json.dumps(game_state.to_dict())
 
+def get_or_create_player():
+    """Get the current player or create a new one"""
+    if 'player_id' not in session:
+        # Create a new player with a random username
+        username = f"Player_{random.randint(1000, 9999)}"
+        player = Player(username=username)
+        db.session.add(player)
+        db.session.commit()
+        session['player_id'] = player.id
+    
+    return Player.query.get(session['player_id'])
+
+def initialize_player_pokemon(player_id):
+    """Initialize player's Pokémon if they don't exist"""
+    # Check if player already has Pokémon
+    if PlayerPokemon.query.filter_by(player_id=player_id).count() > 0:
+        return
+    
+    # Get random Pokémon from the database for the player
+    pokemon_list = PokemonModel.query.order_by(db.func.random()).limit(13).all()
+    
+    if not pokemon_list:
+        return
+    
+    # Create active Pokémon
+    active = PlayerPokemon(
+        pokemon_id=pokemon_list[0].id,
+        position='active',
+        position_index=0,
+        player_id=player_id
+    )
+    db.session.add(active)
+    
+    # Create bench Pokémon
+    for i in range(1, 6):
+        bench = PlayerPokemon(
+            pokemon_id=pokemon_list[i].id,
+            position='bench',
+            position_index=i-1,
+            player_id=player_id
+        )
+        db.session.add(bench)
+    
+    # Create reserve Pokémon
+    for i in range(6, 13):
+        reserve = PlayerPokemon(
+            pokemon_id=pokemon_list[i].id,
+            position='reserve',
+            position_index=i-6,
+            player_id=player_id
+        )
+        db.session.add(reserve)
+    
+    # Commit changes
+    db.session.commit()
+
+def get_or_create_game(player_id):
+    """Get the active game or create a new one"""
+    # Look for an active game
+    game = Game.query.filter_by(player_id=player_id, status='active').first()
+    
+    # Create a new game if none exists
+    if not game:
+        game = Game(player_id=player_id)
+        db.session.add(game)
+        db.session.commit()
+        
+        # Initialize opponent for the new game
+        BattleSystem.initialize_opponent(game.id)
+    
+    return game
+
+def get_player_pokemon(player_id):
+    """Get all of a player's Pokémon organized by position"""
+    active = PlayerPokemon.query.filter_by(player_id=player_id, position='active').first()
+    bench = PlayerPokemon.query.filter_by(player_id=player_id, position='bench').order_by(PlayerPokemon.position_index).all()
+    reserve = PlayerPokemon.query.filter_by(player_id=player_id, position='reserve').order_by(PlayerPokemon.position_index).all()
+    
+    return {
+        'active': active,
+        'bench': bench,
+        'reserve': reserve
+    }
+
+def get_opponent_pokemon(game_id):
+    """Get all of an opponent's Pokémon organized by position"""
+    active = OpponentPokemon.query.filter_by(game_id=game_id, position='active').first()
+    bench = OpponentPokemon.query.filter_by(game_id=game_id, position='bench').order_by(OpponentPokemon.position_index).all()
+    
+    return {
+        'active': active,
+        'bench': bench
+    }
+
 @app.route('/')
 def index():
     """The main page of the Pokémon game"""
     return render_template('index.html')
 
+@app.route('/battle')
+def battle():
+    """The battle page of the Pokémon game"""
+    return render_template('battle.html')
+
 @app.route('/api/game-state')
 def api_game_state():
-    """Get the current game state"""
+    """Get the current game state (legacy)"""
     game_state = get_game_state()
     return jsonify(game_state.to_dict())
 
 @app.route('/api/select', methods=['POST'])
 def api_select():
-    """Select a Pokémon"""
+    """Select a Pokémon (legacy)"""
     data = request.get_json()
     position = data.get('position')
     index = data.get('index')
@@ -259,7 +415,7 @@ def api_select():
 
 @app.route('/api/swap', methods=['POST'])
 def api_swap():
-    """Swap the selected Pokémon with another one"""
+    """Swap the selected Pokémon with another one (legacy)"""
     data = request.get_json()
     position = data.get('position')
     index = data.get('index')
@@ -272,9 +428,327 @@ def api_swap():
 
 @app.route('/api/reset', methods=['POST'])
 def api_reset():
-    """Reset the game state"""
+    """Reset the game state (legacy)"""
     session.pop('game_state', None)
     return jsonify({'success': True, 'game_state': get_game_state().to_dict()})
+
+@app.route('/api/player-pokemon')
+def api_player_pokemon():
+    """Get the player's Pokémon"""
+    player = get_or_create_player()
+    initialize_player_pokemon(player.id)
+    
+    pokemon = get_player_pokemon(player.id)
+    
+    return jsonify({
+        'active': pokemon['active'].to_dict() if pokemon['active'] else None,
+        'bench': [p.to_dict() for p in pokemon['bench']],
+        'reserve': [p.to_dict() for p in pokemon['reserve']],
+        'selected': {
+            'id': None,
+            'position': None,
+            'index': None
+        }
+    })
+
+@app.route('/api/db-select', methods=['POST'])
+def api_db_select():
+    """Select a Pokémon using the database"""
+    data = request.get_json()
+    position = data.get('position')
+    index = int(data.get('index', 0))
+    
+    player = get_or_create_player()
+    
+    # Clear any previous selections
+    PlayerPokemon.query.filter_by(player_id=player.id, selected=True).update({'selected': False})
+    
+    # Select the new Pokémon
+    if position == 'active':
+        pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+        if pokemon:
+            pokemon.selected = True
+            db.session.commit()
+    elif position == 'bench':
+        pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='bench', position_index=index).first()
+        if pokemon:
+            pokemon.selected = True
+            db.session.commit()
+    elif position == 'reserve':
+        pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='reserve', position_index=index).first()
+        if pokemon:
+            pokemon.selected = True
+            db.session.commit()
+    
+    # Get updated Pokémon
+    pokemon = get_player_pokemon(player.id)
+    selected = PlayerPokemon.query.filter_by(player_id=player.id, selected=True).first()
+    
+    return jsonify({
+        'success': selected is not None,
+        'active': pokemon['active'].to_dict() if pokemon['active'] else None,
+        'bench': [p.to_dict() for p in pokemon['bench']],
+        'reserve': [p.to_dict() for p in pokemon['reserve']],
+        'selected': {
+            'id': selected.id if selected else None,
+            'position': selected.position if selected else None,
+            'index': selected.position_index if selected else None
+        }
+    })
+
+@app.route('/api/db-swap', methods=['POST'])
+def api_db_swap():
+    """Swap the selected Pokémon with another one using the database"""
+    data = request.get_json()
+    position = data.get('position')
+    index = int(data.get('index', 0))
+    
+    player = get_or_create_player()
+    
+    # Get the selected Pokémon
+    selected = PlayerPokemon.query.filter_by(player_id=player.id, selected=True).first()
+    if not selected:
+        return jsonify({'success': False, 'message': 'No Pokémon selected'})
+    
+    # Get the target Pokémon
+    target = None
+    if position == 'active':
+        target = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+    elif position == 'bench':
+        target = PlayerPokemon.query.filter_by(player_id=player.id, position='bench', position_index=index).first()
+    elif position == 'reserve':
+        target = PlayerPokemon.query.filter_by(player_id=player.id, position='reserve', position_index=index).first()
+    
+    if not target:
+        return jsonify({'success': False, 'message': 'Target Pokémon not found'})
+    
+    # Don't swap with self
+    if selected.id == target.id:
+        return jsonify({'success': False, 'message': 'Cannot swap with self'})
+    
+    # Perform the swap based on positions
+    if selected.position == 'active':
+        if target.position == 'bench':
+            # Swap active with bench
+            selected.position = 'bench'
+            selected.position_index = target.position_index
+            target.position = 'active'
+            target.position_index = 0
+    
+    elif selected.position == 'bench':
+        if target.position == 'active':
+            # Swap bench with active
+            selected.position = 'active'
+            selected.position_index = 0
+            target.position = 'bench'
+            target.position_index = selected.position_index
+        elif target.position == 'bench':
+            # Swap within bench
+            selected_index = selected.position_index
+            selected.position_index = target.position_index
+            target.position_index = selected_index
+    
+    elif selected.position == 'reserve':
+        if target.position == 'bench':
+            # Swap reserve with bench
+            selected.position = 'bench'
+            selected.position_index = target.position_index
+            target.position = 'reserve'
+            target.position_index = selected.position_index
+    
+    # Deselect the Pokémon
+    selected.selected = False
+    
+    # Commit changes
+    db.session.commit()
+    
+    # Get updated Pokémon
+    pokemon = get_player_pokemon(player.id)
+    
+    return jsonify({
+        'success': True,
+        'active': pokemon['active'].to_dict() if pokemon['active'] else None,
+        'bench': [p.to_dict() for p in pokemon['bench']],
+        'reserve': [p.to_dict() for p in pokemon['reserve']],
+        'selected': {
+            'id': None,
+            'position': None,
+            'index': None
+        }
+    })
+
+@app.route('/api/battle-state')
+def api_battle_state():
+    """Get the current battle state"""
+    player = get_or_create_player()
+    initialize_player_pokemon(player.id)
+    game = get_or_create_game(player.id)
+    
+    player_pokemon = get_player_pokemon(player.id)
+    opponent_pokemon = get_opponent_pokemon(game.id)
+    
+    # Get moves for the active Pokémon
+    active_pokemon = player_pokemon['active']
+    if active_pokemon:
+        pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
+        moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
+        moves_data = [move.to_dict() for move in moves]
+    else:
+        moves_data = []
+    
+    return jsonify({
+        'game': game.to_dict(),
+        'player': {
+            'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in player_pokemon['bench']],
+            'moves': moves_data
+        },
+        'opponent': {
+            'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in opponent_pokemon['bench']]
+        }
+    })
+
+@app.route('/api/attack', methods=['POST'])
+def api_attack():
+    """Perform an attack in battle"""
+    data = request.get_json()
+    move_id = int(data.get('move_id', 0))
+    
+    player = get_or_create_player()
+    game = get_or_create_game(player.id)
+    
+    # Get active Pokémon
+    player_pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+    opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
+    
+    if not player_pokemon or not opponent_pokemon:
+        return jsonify({'success': False, 'message': 'Active Pokémon not found'})
+    
+    # Perform the attack
+    result = BattleSystem.perform_attack(game.id, player_pokemon.id, opponent_pokemon.id, move_id)
+    
+    if result.get('success') and game.current_turn == 'opponent':
+        # AI's turn
+        ai_result = BattleSystem.ai_choose_move(game.id)
+        result['ai_attack'] = ai_result
+    
+    return jsonify(result)
+
+@app.route('/api/switch-battle-pokemon', methods=['POST'])
+def api_switch_battle_pokemon():
+    """Switch the active Pokémon in battle"""
+    data = request.get_json()
+    bench_index = int(data.get('bench_index', 0))
+    
+    player = get_or_create_player()
+    game = get_or_create_game(player.id)
+    
+    # Get the active and bench Pokémon
+    active = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
+    bench = PlayerPokemon.query.filter_by(player_id=player.id, position='bench', position_index=bench_index).first()
+    
+    if not active or not bench:
+        return jsonify({'success': False, 'message': 'Pokémon not found'})
+    
+    # Swap positions
+    active.position = 'bench'
+    active.position_index = bench_index
+    bench.position = 'active'
+    bench.position_index = 0
+    
+    # Log the switch
+    game.add_to_battle_log(f"Player switched {active.pokemon_data.name} with {bench.pokemon_data.name}!")
+    
+    # Initialize ai_result to None
+    ai_result = None
+    
+    # Switch turn if it's part of a battle
+    if game.status == 'active':
+        game.current_turn = 'opponent'
+        
+        # AI's turn
+        ai_result = BattleSystem.ai_choose_move(game.id)
+    
+    # Commit changes
+    db.session.commit()
+    
+    # Get updated battle state
+    player_pokemon = get_player_pokemon(player.id)
+    opponent_pokemon = get_opponent_pokemon(game.id)
+    
+    # Get moves for the new active Pokémon
+    active_pokemon = player_pokemon['active']
+    if active_pokemon:
+        pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
+        moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
+        moves_data = [move.to_dict() for move in moves]
+    else:
+        moves_data = []
+    
+    return jsonify({
+        'success': True,
+        'game': game.to_dict(),
+        'player': {
+            'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in player_pokemon['bench']],
+            'moves': moves_data
+        },
+        'opponent': {
+            'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in opponent_pokemon['bench']]
+        },
+        'ai_attack': ai_result if game.status == 'active' and game.current_turn == 'player' else None
+    })
+
+@app.route('/api/reset-battle', methods=['POST'])
+def api_reset_battle():
+    """Reset the battle"""
+    player = get_or_create_player()
+    
+    # End any active games
+    Game.query.filter_by(player_id=player.id, status='active').update({'status': 'abandoned'})
+    
+    # Reset player Pokémon HP
+    for pokemon in PlayerPokemon.query.filter_by(player_id=player.id).all():
+        pokemon_data = PokemonModel.query.get(pokemon.pokemon_id)
+        if pokemon_data:
+            pokemon.current_hp = pokemon_data.hp
+    
+    # Create a new game
+    game = Game(player_id=player.id)
+    db.session.add(game)
+    db.session.commit()
+    
+    # Initialize opponent for the new game
+    BattleSystem.initialize_opponent(game.id)
+    
+    # Get updated battle state
+    player_pokemon = get_player_pokemon(player.id)
+    opponent_pokemon = get_opponent_pokemon(game.id)
+    
+    # Get moves for the active Pokémon
+    active_pokemon = player_pokemon['active']
+    if active_pokemon:
+        pokemon = PokemonModel.query.get(active_pokemon.pokemon_id)
+        moves = Move.query.join(pokemon_moves).filter(pokemon_moves.c.pokemon_id == pokemon.id).all()
+        moves_data = [move.to_dict() for move in moves]
+    else:
+        moves_data = []
+    
+    return jsonify({
+        'success': True,
+        'game': game.to_dict(),
+        'player': {
+            'active': player_pokemon['active'].to_dict() if player_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in player_pokemon['bench']],
+            'moves': moves_data
+        },
+        'opponent': {
+            'active': opponent_pokemon['active'].to_dict() if opponent_pokemon['active'] else None,
+            'bench': [p.to_dict() for p in opponent_pokemon['bench']]
+        }
+    })
 
 # Create the HTML template for the game
 @app.route('/templates/index.html')
@@ -282,4 +756,7 @@ def get_index_template():
     return render_template('index.html')
 
 if __name__ == '__main__':
+    with app.app_context():
+        db.create_all()
+        create_tables_and_initialize()
     app.run(host='0.0.0.0', port=5000, debug=True)
