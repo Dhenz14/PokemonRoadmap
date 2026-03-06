@@ -208,26 +208,35 @@ class BattleSystem:
     @staticmethod
     def ai_choose_move(game_id):
         """AI opponent chooses a move"""
+        import sys
+        print(f"AI CHOOSING MOVE FOR GAME {game_id}", file=sys.stderr)
+        
         game = Game.query.get(game_id)
         
         if not game or game.status != 'active':
+            print(f"GAME NOT ACTIVE: {game and game.status}", file=sys.stderr)
             return None
         
         # Force the turn to be the opponent's turn for this attack
         game.current_turn = 'opponent'
         db.session.commit()
+        print(f"SET TURN TO OPPONENT", file=sys.stderr)
         
         # Get opponent's active Pokémon
         opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
         
         if not opponent_pokemon or opponent_pokemon.current_hp <= 0:
+            print(f"NO ACTIVE OPPONENT POKEMON OR FAINTED", file=sys.stderr)
             return None
         
         # Get player's active Pokémon
         player_pokemon = PlayerPokemon.query.filter_by(player_id=game.player_id, position='active').first()
         
         if not player_pokemon or player_pokemon.current_hp <= 0:
+            print(f"NO ACTIVE PLAYER POKEMON OR FAINTED", file=sys.stderr)
             return None
+        
+        print(f"OPPONENT: {opponent_pokemon.pokemon_data.name}, PLAYER: {player_pokemon.pokemon_data.name}", file=sys.stderr)
         
         # Get available moves for the opponent's Pokémon
         pokemon = PokemonModel.query.get(opponent_pokemon.pokemon_id)
@@ -236,12 +245,18 @@ class BattleSystem:
         if not moves:
             # If no moves found, use some default moves
             moves = Move.query.limit(4).all()
+            print(f"USING DEFAULT MOVES", file=sys.stderr)
+        
+        print(f"AVAILABLE MOVES: {len(moves)}", file=sys.stderr)
         
         # Choose a move (simple AI for now)
         chosen_move = random.choice(moves)
+        print(f"CHOSE MOVE: {chosen_move.name}", file=sys.stderr)
         
         # Perform the attack
+        print(f"AI PERFORMING ATTACK...", file=sys.stderr)
         result = BattleSystem.perform_attack(game.id, opponent_pokemon.id, player_pokemon.id, chosen_move.id)
+        print(f"AI ATTACK RESULT: {result and result.get('success')}", file=sys.stderr)
         
         # Ensure the turn is set back to player after the AI attack
         if result and result.get('success'):
@@ -249,6 +264,7 @@ class BattleSystem:
             if game and game.status == 'active':
                 game.current_turn = 'player'
                 db.session.commit()
+                print(f"SET TURN BACK TO PLAYER", file=sys.stderr)
         
         return result
     

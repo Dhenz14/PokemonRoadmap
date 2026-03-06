@@ -651,27 +651,39 @@ def api_attack():
         player = get_or_create_player()
         game = get_or_create_game(player.id)
         
+        logger.info(f"Attack request for game {game.id}, player {player.id}, move {move_id}")
+        
         # Get active Pokémon
         player_pokemon = PlayerPokemon.query.filter_by(player_id=player.id, position='active').first()
         opponent_pokemon = OpponentPokemon.query.filter_by(game_id=game.id, position='active').first()
         
         if not player_pokemon or not opponent_pokemon:
+            logger.error(f"Active Pokémon not found. Player: {player_pokemon}, Opponent: {opponent_pokemon}")
             return jsonify({'success': False, 'message': 'Active Pokémon not found'})
+        
+        logger.info(f"Player using {player_pokemon.pokemon_data.name} against {opponent_pokemon.pokemon_data.name}")
         
         # Perform the attack
         result = BattleSystem.perform_attack(game.id, player_pokemon.id, opponent_pokemon.id, move_id)
+        logger.info(f"Player attack result: {result.get('success')}")
         
         # Initialize ai_result to None
         ai_result = None
         
         if result.get('success') and game.status == 'active':
+            logger.info("Game active, triggering AI counter-attack")
             # Always have AI attack after player attacks unless the game is over
             ai_result = BattleSystem.ai_choose_move(game.id)
+            logger.info(f"AI attack completed with result: {ai_result and ai_result.get('success')}")
+            
             if ai_result and ai_result.get('success'):
                 result['ai_attack'] = ai_result
                 # Update game state with latest after AI attack
                 game = Game.query.get(game.id)
                 result['game'] = game.to_dict()
+                logger.info("Added AI attack to response")
+            else:
+                logger.error(f"AI attack failed or returned None")
         
         # Ensure transaction is committed
         db.session.commit()

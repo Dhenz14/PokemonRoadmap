@@ -308,15 +308,20 @@ async function handleMoveClick(moveId) {
             
             // Check for AI counter-attack
             if (data.ai_attack && data.ai_attack.success) {
+                console.log("AI attack data received:", data.ai_attack);
                 // Immediately process AI attack (faster response)
                 // Update battle log for AI attack
                 updateBattleLog(data.ai_attack.game.battle_log);
                 
                 // If the AI attack hit
                 if (data.ai_attack.hit) {
+                    console.log("AI attack hit! Old HP:", data.ai_attack.old_hp, "New HP:", data.ai_attack.new_hp);
+                    
                     // Calculate damage percentage for animation
                     const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
                     const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
+                    
+                    console.log("HP percentages:", aiOldHpPercentage, aiNewHpPercentage);
                     
                     // Animate HP bar
                     animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
@@ -335,11 +340,14 @@ async function handleMoveClick(moveId) {
                     }
                 } else {
                     setStatusMessage('Opponent\'s attack missed!', false);
+                    console.log("AI attack missed");
                 }
                 
                 // Fetch updated battle state after animations (reduced delay)
                 setTimeout(fetchBattleState, 800);
             } else {
+                // No AI attack or it failed
+                console.log("No AI attack data in response or attack failed");
                 // Fetch updated battle state
                 setTimeout(fetchBattleState, 2000);
             }
@@ -515,11 +523,16 @@ async function handleSwitchPokemon(benchIndex) {
             
             // If the AI attacked after switching - immediate processing
             if (data.ai_attack && data.ai_attack.success) {
+                console.log("AI attack data received after switch:", data.ai_attack);
                 // If the AI attack hit
                 if (data.ai_attack.hit) {
+                    console.log("AI attack hit! Old HP:", data.ai_attack.old_hp, "New HP:", data.ai_attack.new_hp);
+                    
                     // Calculate damage percentage for animation
                     const aiOldHpPercentage = (data.ai_attack.old_hp / battleState.player.active.max_hp) * 100;
                     const aiNewHpPercentage = (data.ai_attack.new_hp / battleState.player.active.max_hp) * 100;
+                    
+                    console.log("HP percentages:", aiOldHpPercentage, aiNewHpPercentage);
                     
                     // Animate HP bar
                     animateHpBar(playerActiveContainer, aiOldHpPercentage, aiNewHpPercentage);
@@ -538,10 +551,15 @@ async function handleSwitchPokemon(benchIndex) {
                     }
                 } else {
                     setStatusMessage('Opponent\'s attack missed!', false);
+                    console.log("AI attack missed after switch");
                 }
                 
                 // Fetch updated battle state after animations (reduced delay)
                 setTimeout(fetchBattleState, 800);
+            } else {
+                console.log("No AI attack data in response after switch or attack failed");
+                // Fetch updated battle state normally
+                setTimeout(fetchBattleState, 1500);
             }
         } else {
             setStatusMessage(data.message || 'Switch failed. Try again.', true);

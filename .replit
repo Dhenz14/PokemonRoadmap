@@ -163,3 +163,6 @@ run = ["sh", "-c", "pip install pyxel && python main.py"]
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[agent]
+expertMode = true
